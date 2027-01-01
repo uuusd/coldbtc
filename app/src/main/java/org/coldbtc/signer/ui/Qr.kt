@@ -119,7 +119,7 @@ fun AnimatedUrQr(ur: UR, modifier: Modifier = Modifier, fragmentLen: Int = 200) 
             modifier = modifier.fillMaxWidth().aspectRatio(1f).background(Color.White).clickable { slow = !slow },
         )
         if (!encoder.isSinglePart) {
-            Text(if (slow) "慢速播放中 · 点击二维码恢复正常速度" else "扫不出来？点击二维码放慢速度", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
+            Text(if (slow) "Playing slowly · tap the QR code for normal speed" else "Hard to scan? Tap the QR code to slow it down", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
@@ -149,7 +149,7 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
     if (!granted) {
-        Text("需要相机权限才能扫描二维码", modifier = Modifier.padding(16.dp))
+        Text("Camera permission is needed to scan QR codes", modifier = Modifier.padding(16.dp))
         return
     }
 
@@ -214,7 +214,7 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
                                 ContextCompat.getMainExecutor(ctx).execute {
                                     if (done) return@execute
                                     when (step) {
-                                        null -> hint = if (text.startsWith("B$")) "这是 BBQr 格式。请在 BlueWallet 的交易二维码上切换回 UR 格式" else "这不是签名请求，请对准 BlueWallet 显示的动态二维码"
+                                        null -> hint = if (text.startsWith("B$")) "This is the BBQr format. Switch BlueWallet's transaction QR code back to UR" else "This is not a signing request. Point the camera at the animated QR code in BlueWallet"
                                         is UrSession.Step.Ignored -> hint = step.reason
                                         is UrSession.Step.Progress -> { hint = null; progress = step.fraction }
                                         is UrSession.Step.Done -> { done = true; onResult(step.ur) }
@@ -232,7 +232,7 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
                     } catch (e: Exception) {
                         // No back camera, camera disabled or in use: say so instead of crashing or showing a black box.
                         done = true
-                        onError("无法打开后置相机。请确认没有其他应用占用相机、系统没有禁用相机，然后重试。（${e.javaClass.simpleName}）")
+                        onError("The rear camera could not be opened. Make sure no other app uses it and the system does not block it, then try again. (${e.javaClass.simpleName})")
                     }
                 }, ContextCompat.getMainExecutor(ctx))
                 view
@@ -240,14 +240,14 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
         )
         LinearProgressIndicator(progress = { progress.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
         Text(
-            if (progress > 0) "已接收 ${(progress * 100).toInt()}%，请保持对准动态二维码" else "将相机对准 BlueWallet 显示的二维码",
+            if (progress > 0) "${(progress * 100).toInt()}% received, keep pointing at the animated QR code" else "Point the camera at the QR code shown by BlueWallet",
             modifier = Modifier.padding(top = 8.dp),
         )
-        if (stalled) Text("几秒没有进展：前后移动手机调整距离，避开反光，让二维码占满大半个画面。还不行就在 BlueWallet 里返回，重新显示二维码。", color = WarnColor, modifier = Modifier.padding(top = 4.dp))
+        if (stalled) Text("No progress for a few seconds: change the distance, avoid reflections, and let the QR code fill most of the picture. If that does not help, go back in BlueWallet and show the QR code again.", color = WarnColor, modifier = Modifier.padding(top = 4.dp))
         hint?.let { Text(it, color = WarnColor, modifier = Modifier.padding(top = 4.dp)) }
         if (camera?.cameraInfo?.hasFlashUnit() == true) {
             OutlinedButton(onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(if (torch) "关闭手电筒" else "打开手电筒")
+                Text(if (torch) "Turn off the light" else "Turn on the light")
             }
         }
     }

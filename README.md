@@ -1,12 +1,10 @@
 # ColdBTC: an air-gapped Bitcoin transaction signer for Android
 
-English | [简体中文](README.zh-CN.md)
-
 > ⚠️ **Disclaimer**: This software is provided "as is", without warranty of any kind, and **has not been audited by a third party**. You are solely responsible for your keys and funds: start with small amounts. Please report security issues privately as described in [SECURITY.md](SECURITY.md), not as public issues.
 
-Install it on a phone that never goes online. **BlueWallet** on your online phone is the watch-only wallet; the two devices talk only through QR codes. The app's interface is in Simplified Chinese.
+Install it on a phone that never goes online. **BlueWallet** on your online phone is the watch-only wallet; the two devices talk only through QR codes.
 
-## Scope (0.1.4)
+## Scope
 
 - `bc1q` (native SegWit, BIP84 `m/84'/0'/0'`) single-sig on Bitcoin mainnet only.
 - Transactions only, `SIGHASH_ALL` only. No multisig, no Taproot, no message signing, no spending from `1` / `3` addresses. Recipients can be any standard address.
@@ -34,7 +32,7 @@ Do not install an APK with a different fingerprint.
 ## Use
 
 1. Import 12 to 24 recovery words (optional BIP39 passphrase), or generate 24 words.
-2. Wallet page → **连接 BlueWallet** (connect). In BlueWallet: add wallet → import wallet → scan or import a file. Then compare receive address #0 on both devices.
+2. Wallet page → **Connect BlueWallet**. In BlueWallet: add wallet → import wallet → scan or import a file. Then compare receive address #0 on both devices.
 3. Receiving: the address BlueWallet shows must be in this app's receive list, character by character.
 4. Paying: BlueWallet builds the transaction and shows an animated QR code → scan it here → review → authenticate and sign → in BlueWallet scan the signed transaction → send.
 

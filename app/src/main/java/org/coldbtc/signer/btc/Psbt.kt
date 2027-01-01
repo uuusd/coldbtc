@@ -73,7 +73,7 @@ class Psbt private constructor(
         private val OUT_V2 = setOf(0x03, 0x04)
         /** Input fields of other script types, or of an input that is already final. */
         private val IN_REFUSED = mapOf(
-            0x04 to "嵌套脚本（redeem script）", 0x05 to "脚本或多签（witness script）", 0x07 to "已完成的签名", 0x08 to "已完成的签名",
+            0x04 to "a nested script (redeem script)", 0x05 to "a script or multisig (witness script)", 0x07 to "a completed signature", 0x08 to "a completed signature",
             0x13 to "Taproot", 0x14 to "Taproot", 0x15 to "Taproot", 0x16 to "Taproot", 0x17 to "Taproot", 0x18 to "Taproot",
         )
 
@@ -82,15 +82,15 @@ class Psbt private constructor(
 
         fun parse(b: ByteArray): Psbt {
             val r = Reader(b)
-            if (r.remaining < MAGIC.size || !r.bytes(MAGIC.size).contentEquals(MAGIC)) throw FormatException("不是 PSBT 数据")
+            if (r.remaining < MAGIC.size || !r.bytes(MAGIC.size).contentEquals(MAGIC)) throw FormatException("Not PSBT data")
             val global = readMap(r)
-            global.single(GLOBAL_VERSION)?.let { v -> if (v.size != 4 || v.any { it != 0.toByte() }) throw FormatException("只支持 PSBT 版本 0") }
+            global.single(GLOBAL_VERSION)?.let { v -> if (v.size != 4 || v.any { it != 0.toByte() }) throw FormatException("Only PSBT version 0 is supported") }
             noV2(global, GLOBAL_V2)
-            val tx = Tx.parse(global.single(GLOBAL_TX) ?: throw FormatException("PSBT 中没有交易（只支持版本 0）"), allowWitness = false)
-            if (tx.inputs.size > MAX_INPUTS || tx.outputs.size > MAX_OUTPUTS) throw FormatException("输入或输出数量过多")
-            if (tx.inputs.any { it.scriptSig.isNotEmpty() }) throw FormatException("交易已带有签名脚本")
-            if (tx.inputs.any { t -> t.vout == 0xffffffffL && t.hash.all { it == 0.toByte() } }) throw FormatException("输入没有引用任何资金")
-            if (tx.inputs.map { it.outPoint }.toSet().size != tx.inputs.size) throw FormatException("同一笔资金被重复使用")
+            val tx = Tx.parse(global.single(GLOBAL_TX) ?: throw FormatException("The PSBT contains no transaction (only version 0 is supported)"), allowWitness = false)
+            if (tx.inputs.size > MAX_INPUTS || tx.outputs.size > MAX_OUTPUTS) throw FormatException("Too many inputs or outputs")
+            if (tx.inputs.any { it.scriptSig.isNotEmpty() }) throw FormatException("The transaction already contains signature scripts")
+            if (tx.inputs.any { t -> t.vout == 0xffffffffL && t.hash.all { it == 0.toByte() } }) throw FormatException("An input does not refer to any coin")
+            if (tx.inputs.map { it.outPoint }.toSet().size != tx.inputs.size) throw FormatException("The same coin is used more than once")
 
             val inMaps = tx.inputs.map { readMap(r) }
             val outMaps = tx.outputs.map { readMap(r) }
@@ -100,33 +100,33 @@ class Psbt private constructor(
         }
 
         private fun noV2(m: List<Entry>, types: Set<Int>) {
-            if (m.any { it.type in types }) throw FormatException("PSBT 版本 0 的请求里有版本 2 的字段")
+            if (m.any { it.type in types }) throw FormatException("The PSBT version 0 request contains version 2 fields")
         }
 
         private fun input(i: Int, txIn: TxIn, m: List<Entry>): PsbtInput {
             val n = i + 1
-            m.firstNotNullOfOrNull { IN_REFUSED[it.type] }?.let { throw FormatException("输入 $n 含有$it，本机只签 bc1q 单签") }
-            if (m.any { it.type == IN_PARTIAL_SIG }) throw FormatException("输入 $n 已经有签名")
+            m.firstNotNullOfOrNull { IN_REFUSED[it.type] }?.let { throw FormatException("Input $n contains $it; this device only signs bc1q single-sig") }
+            if (m.any { it.type == IN_PARTIAL_SIG }) throw FormatException("Input $n is already signed")
             m.single(IN_SIGHASH)?.let { v ->
-                if (v.size != 4 || Reader(v).u32() != Tx.SIGHASH_ALL.toLong()) throw FormatException("输入 $n 要求特殊的签名类型，只允许 SIGHASH_ALL")
+                if (v.size != 4 || Reader(v).u32() != Tx.SIGHASH_ALL.toLong()) throw FormatException("Input $n asks for a special signature type; only SIGHASH_ALL is allowed")
             }
             val declared = m.single(IN_WITNESS_UTXO)?.let { v ->
                 val r = Reader(v)
-                TxOut(r.amount(), r.varBytes()).also { r.end("输入 $n 的资金信息") }
+                TxOut(r.amount(), r.varBytes()).also { r.end("the coin data of input $n") }
             }
             val proven = m.single(IN_NON_WITNESS_UTXO)?.let { v ->
                 val prev = Tx.parse(v, allowWitness = true)
-                if (!prev.txidHash.contentEquals(txIn.hash)) throw FormatException("输入 $n 的前序交易与引用不符")
-                if (txIn.vout >= prev.outputs.size) throw FormatException("输入 $n 引用的输出不存在")
+                if (!prev.txidHash.contentEquals(txIn.hash)) throw FormatException("The previous transaction of input $n does not match its reference")
+                if (txIn.vout >= prev.outputs.size) throw FormatException("Input $n refers to an output that does not exist")
                 prev.outputs[txIn.vout.toInt()]
             }
             if (declared != null && proven != null && (declared.value != proven.value || !declared.script.contentEquals(proven.script)))
-                throw FormatException("输入 $n 声明的金额与前序交易不符，联网端可能被篡改")
-            return PsbtInput(proven ?: declared ?: throw FormatException("输入 $n 缺少金额信息"), proven != null, origins(m, IN_BIP32))
+                throw FormatException("The amount declared for input $n does not match the previous transaction; the online device may be compromised")
+            return PsbtInput(proven ?: declared ?: throw FormatException("Input $n has no amount"), proven != null, origins(m, IN_BIP32))
         }
 
         private fun origins(m: List<Entry>, type: Int): List<KeyOrigin> = m.filter { it.type == type }.map { e ->
-            if (e.key.size != 34 || e.value.size < 4 || e.value.size % 4 != 0 || e.value.size > 4 * 11) throw FormatException("派生路径格式错误")
+            if (e.key.size != 34 || e.value.size < 4 || e.value.size % 4 != 0 || e.value.size > 4 * 11) throw FormatException("Malformed derivation path")
             val r = Reader(e.value)
             val fp = r.bytes(4)
             val path = List(r.remaining / 4) { r.u32().let { v -> PathComponent((v and 0x7fffffffL).toInt(), v and 0x80000000L != 0L) } }
@@ -135,7 +135,7 @@ class Psbt private constructor(
 
         /** The value of a field that has no key data, or null when absent. */
         private fun List<Entry>.single(type: Int): ByteArray? = filter { it.type == type }.let { found ->
-            if (found.any { it.key.size != 1 }) throw FormatException("PSBT 字段格式错误")
+            if (found.any { it.key.size != 1 }) throw FormatException("Malformed PSBT field")
             found.singleOrNull()?.value
         }
 
@@ -146,7 +146,7 @@ class Psbt private constructor(
                 val key = r.varBytes()
                 if (key.isEmpty()) return entries
                 Reader(key).compactSize() // the field type: shortest encoding only
-                if (!seen.add(key.toHex())) throw FormatException("PSBT 中有重复字段")
+                if (!seen.add(key.toHex())) throw FormatException("Duplicate field in the PSBT")
                 entries += Entry(key, r.varBytes())
             }
         }

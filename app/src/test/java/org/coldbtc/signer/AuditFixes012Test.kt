@@ -46,14 +46,14 @@ class AuditFixes012Test {
     @Test fun unprovenAmountsAreSaidOutsideTheDetails() {
         val s = review(two).summary
         assertEquals(Risk.INFO, s.worstRisk)
-        assertTrue(s.warnings.single().let { it.first == Risk.INFO && it.second.startsWith("2 笔输入") })
+        assertTrue(s.warnings.single().let { it.first == Risk.INFO && it.second.startsWith("The amounts of 2 input(s)") })
         assertTrue(review(psbt(listOf(In(r0, 100_000)), listOf(Out(99_000, STRANGER)))).summary.warnings.isEmpty())
     }
 
     @Test fun lostAmountRecordIsAWarning() {
         val p = org.coldbtc.signer.vault.SignLogic.parse(two)
         val s = org.coldbtc.signer.vault.SignLogic.review(p, WALLET, listOf(WALLET), emptyMap(), historyLost = true) { null }.summary
-        assertEquals(Risk.WARN, s.worstRisk); assertTrue(s.warnings.single().second.contains("损坏或丢失"))
+        assertEquals(Risk.WARN, s.worstRisk); assertTrue(s.warnings.single().second.contains("damaged or lost"))
     }
 
     @Test fun lossOfTheAmountRecordIsNoticed() {
@@ -75,11 +75,11 @@ class AuditFixes012Test {
     // R10
     @Test fun version2FieldsAreRefusedInVersion0() {
         val ins = listOf(In(r0, 100_000)); val outs = listOf(Out(99_000, STRANGER))
-        for (t in 2..6) assertTrue(rejected { review(psbt(ins, outs, global = listOf(byteArrayOf(t.toByte()) to u32(2)))) }.contains("版本 2"))
-        for (t in 0x0e..0x12) assertTrue(rejected { review(psbt(listOf(In(r0, 100_000, fields = ins[0].fields + (byteArrayOf(t.toByte()) to u32(0)))), outs)) }.contains("版本 2"))
-        for (t in 3..4) assertTrue(rejected { review(psbt(ins, listOf(Out(99_000, STRANGER, listOf(byteArrayOf(t.toByte()) to u32(0)))))) }.contains("版本 2"))
+        for (t in 2..6) assertTrue(rejected { review(psbt(ins, outs, global = listOf(byteArrayOf(t.toByte()) to u32(2)))) }.contains("version 2"))
+        for (t in 0x0e..0x12) assertTrue(rejected { review(psbt(listOf(In(r0, 100_000, fields = ins[0].fields + (byteArrayOf(t.toByte()) to u32(0)))), outs)) }.contains("version 2"))
+        for (t in 3..4) assertTrue(rejected { review(psbt(ins, listOf(Out(99_000, STRANGER, listOf(byteArrayOf(t.toByte()) to u32(0)))))) }.contains("version 2"))
         // Field types use the shortest encoding; unknown but well-formed fields are still allowed.
-        assertTrue(rejected { review(psbt(ins, outs, global = listOf("fd0200".hexToBytes() to u32(2)))) }.contains("不规范"))
+        assertTrue(rejected { review(psbt(ins, outs, global = listOf("fd0200".hexToBytes() to u32(2)))) }.contains("Non-canonical"))
         review(psbt(ins, outs, global = listOf("fdfe00".hexToBytes() to u32(2), "fc0161".hexToBytes() to u32(2))))
     }
 }

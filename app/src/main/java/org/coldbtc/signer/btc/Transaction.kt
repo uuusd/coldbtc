@@ -14,12 +14,12 @@ class Reader(private val b: ByteArray) {
     val remaining: Int get() = b.size - pos
 
     fun bytes(n: Int): ByteArray {
-        if (n < 0 || n > remaining) throw FormatException("数据被截断")
+        if (n < 0 || n > remaining) throw FormatException("Data is truncated")
         return b.copyOfRange(pos, pos + n).also { pos += n }
     }
 
     fun peek(offset: Int = 0): Int {
-        if (offset >= remaining) throw FormatException("数据被截断")
+        if (offset >= remaining) throw FormatException("Data is truncated")
         return b[pos + offset].toInt() and 0xff
     }
 
@@ -31,7 +31,7 @@ class Reader(private val b: ByteArray) {
 
     fun u32(): Long = le(4)
 
-    fun amount(): Long = le(8).also { if (it !in 0..MAX_MONEY) throw FormatException("金额超出比特币总量") }
+    fun amount(): Long = le(8).also { if (it !in 0..MAX_MONEY) throw FormatException("Amount exceeds the total Bitcoin supply") }
 
     fun compactSize(): Long {
         val first = le(1)
@@ -41,16 +41,16 @@ class Reader(private val b: ByteArray) {
             0xffL -> le(8) to 0x100000000L
             else -> return first
         }
-        if (v < min) throw FormatException("长度编码不规范")
+        if (v < min) throw FormatException("Non-canonical length encoding")
         return v
     }
 
     /** A length or count, which can never exceed the bytes that are left. */
-    fun length(): Int = compactSize().also { if (it < 0 || it > remaining) throw FormatException("声明的长度超出数据") }.toInt()
+    fun length(): Int = compactSize().also { if (it < 0 || it > remaining) throw FormatException("Declared length exceeds the data") }.toInt()
 
     fun varBytes(): ByteArray = bytes(length())
 
-    fun end(what: String) { if (remaining != 0) throw FormatException("$what 后有多余字节") }
+    fun end(what: String) { if (remaining != 0) throw FormatException("Trailing bytes after $what") }
 }
 
 class Writer {
@@ -121,8 +121,8 @@ class Tx(val version: Long, val inputs: List<TxIn>, val outputs: List<TxOut>, va
             val outputs = List(r.length()) { TxOut(r.amount(), r.varBytes()) }
             if (segwit) inputs.forEach { _ -> repeat(r.length()) { r.varBytes() } }
             val lockTime = r.u32()
-            r.end("交易")
-            if (inputs.isEmpty() || outputs.isEmpty()) throw FormatException("交易没有输入或输出")
+            r.end("the transaction")
+            if (inputs.isEmpty() || outputs.isEmpty()) throw FormatException("The transaction has no inputs or outputs")
             return Tx(version, inputs, outputs, lockTime)
         }
     }

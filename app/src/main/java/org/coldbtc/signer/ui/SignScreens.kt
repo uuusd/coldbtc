@@ -80,17 +80,17 @@ fun ReviewScreen(review: Review, walletName: String, fingerprint: String, onReje
     }
 
     Page(
-        "审阅交易",
+        "Review transaction",
         onReject,
         bottomBar = { SignBar(s, walletName, steps.size, steps.size - confirmed, acknowledged, { acknowledged = it }, onReject, { stepping = true }, onSign) },
     ) {
         // Warnings first: below a long list of payments they would start off screen.
         RiskLines(s)
         SummaryCard(s) { addressSeen = true }
-        Small("$walletName · 主指纹 $fingerprint · 比特币主网 · ${review.accounts.size} 个输入")
+        Small("$walletName · master fingerprint $fingerprint · Bitcoin mainnet · ${review.accounts.size} input(s)")
 
         TextButton(onClick = { details = !details }, modifier = Modifier.padding(0.dp)) {
-            Text(if (details) "收起明细 ▲" else "查看全部明细 ▼", fontSize = 13.sp)
+            Text(if (details) "Hide details ▲" else "Show all details ▼", fontSize = 13.sp)
         }
         if (details) Details(review)
     }
@@ -101,17 +101,17 @@ fun ReviewScreen(review: Review, walletName: String, fingerprint: String, onReje
 private fun ConfirmPayment(s: TxSummary, walletName: String, index: Int, number: Int, of: Int, onBack: () -> Unit, onConfirm: () -> Unit) {
     var ready by remember(index) { mutableStateOf(false) }
     LaunchedEffect(index) { delay(STEP_PAUSE_MS); ready = true }
-    Page("核对收款 $number / $of", onBack, bottomBar = {
+    Page("Check payment $number / $of", onBack, bottomBar = {
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("返回") }
+            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("Back") }
             Button(onClick = { if (ready) onConfirm() }, enabled = ready, modifier = Modifier.weight(2f)) {
-                Text(if (number == of) "地址和金额正确" else "正确，下一个")
+                Text(if (number == of) "Address and amount are correct" else "Correct, next")
             }
         }
     }) {
-        Text(if (of == 1) "这笔交易从 $walletName 付给下面的地址。请逐字核对完整地址和金额。"
-            else "这笔交易从 $walletName 付给 $of 个输出。如果你只打算付给其中几个，不要签名。")
+        Text(if (of == 1) "This transaction pays from $walletName to the address below. Check the complete address and the amount, character by character."
+            else "This transaction pays from $walletName to $of outputs. If you meant to pay only some of them, do not sign.")
         InfoCard { PaymentRow(s.payments[index]) }
     }
 }
@@ -131,25 +131,25 @@ private fun ColumnScope.SignBar(
     HorizontalDivider()
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp, vertical = 8.dp)) {
         val feeColor = when (s.feeRisk) { Risk.DANGER -> DangerColor; Risk.WARN -> WarnColor; Risk.INFO -> MaterialTheme.colorScheme.onSurface }
-        Text("$walletName 总支出 ${formatBtc(s.spent)}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-        Text("其中手续费${if (s.worstFee != s.fee) "（最坏情况）" else ""} ${formatBtc(s.worstFee)}", color = feeColor, fontSize = 13.sp)
+        Text("$walletName spends ${formatBtc(s.spent)} in total", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text("including a fee of${if (s.worstFee != s.fee) " (worst case)" else ""} ${formatBtc(s.worstFee)}", color = feeColor, fontSize = 13.sp)
         val fresh = s.payments.count { it.address != null && it.status == RecipientStatus.NEW }
-        Small("${s.payments.size} 个收款输出" + (if (fresh > 0) "，其中 $fresh 个是新地址" else "") + (if (toConfirm > 0) (if (unconfirmed > 0) " · 还有 $unconfirmed 个待核对" else " · 已逐个核对") else ""))
+        Small("${s.payments.size} payment output(s)" + (if (fresh > 0) ", $fresh to new address(es)" else "") + (if (toConfirm > 0) (if (unconfirmed > 0) " · $unconfirmed still to check" else " · all checked one by one") else ""))
         if (needsAck) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onAck(!acknowledged) }) {
                 Checkbox(checked = acknowledged, onCheckedChange = onAck)
-                Text("我已核对，理解上面的风险提示", color = DangerColor, fontSize = 13.sp)
+                Text("I have checked this and understand the warnings above", color = DangerColor, fontSize = 13.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f)) { Text("拒绝") }
-            if (unconfirmed > 0) Button(onClick = onConfirm, modifier = Modifier.weight(2f)) { Text(if (toConfirm == 1) "核对收款地址" else "逐个核对收款（$unconfirmed 个）") }
+            OutlinedButton(onClick = onReject, modifier = Modifier.weight(1f)) { Text("Reject") }
+            if (unconfirmed > 0) Button(onClick = onConfirm, modifier = Modifier.weight(2f)) { Text(if (toConfirm == 1) "Check the recipient" else "Check the payments ($unconfirmed)") }
             else Button(
                 onClick = onSign,
                 enabled = !needsAck || acknowledged,
                 colors = if (s.worstRisk == Risk.DANGER) ButtonDefaults.buttonColors(containerColor = DangerColor) else ButtonDefaults.buttonColors(),
                 modifier = Modifier.weight(2f),
-            ) { Text("验证身份并签名") }
+            ) { Text("Authenticate and sign") }
         }
     }
 }
@@ -159,21 +159,21 @@ private fun ColumnScope.SignBar(
 private fun SummaryCard(s: TxSummary, onAddressSeen: () -> Unit) {
     val color = when (s.worstRisk) { Risk.DANGER -> DangerColor; Risk.WARN -> WarnColor; Risk.INFO -> Green }
     InfoCard(color = color.copy(alpha = 0.12f)) {
-        if (s.payments.isEmpty()) Text("全部转回本钱包（整理资金）", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (s.payments.isEmpty()) Text("Everything returns to this wallet (consolidation)", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         if (s.payments.count { it.address != null } > 1) {
-            Text("共 ${s.payments.size} 个收款输出，转出合计 ${formatBtc(s.sent)}", fontWeight = FontWeight.Bold)
+            Text("${s.payments.size} payment output(s), ${formatBtc(s.sent)} sent in total", fontWeight = FontWeight.Bold)
             HorizontalDivider()
         }
         s.payments.forEachIndexed { i, p -> if (i > 0) HorizontalDivider(); PaymentRow(p, if (i in s.leaving) Modifier.onFullyVisible(onAddressSeen) else Modifier) }
         HorizontalDivider()
         val feeColor = when (s.feeRisk) { Risk.DANGER -> DangerColor; Risk.WARN -> WarnColor; Risk.INFO -> MaterialTheme.colorScheme.onSurface }
-        val feeLabel = if (s.worstFee != s.fee) "最坏情况的手续费" else "手续费"
+        val feeLabel = if (s.worstFee != s.fee) "Worst-case fee" else "Fee"
         Text("$feeLabel ${formatBtc(s.worstFee)}", color = feeColor, fontWeight = if (s.feeRisk == Risk.INFO) FontWeight.Normal else FontWeight.Bold, fontSize = 15.sp)
-        Small("${formatSats(s.worstFee)} · 约 ${formatOneDecimal(s.feeRate)} 聪/vB")
+        Small("${formatSats(s.worstFee)} · about ${formatOneDecimal(s.feeRate)} sat/vB")
         s.change.forEach { c ->
             HorizontalDivider()
-            Text("找零 ${formatBtc(c.amount)}", fontSize = 15.sp)
-            Status("✓ 回到本钱包（${c.label}），地址已由本机推导核对", Green)
+            Text("Change ${formatBtc(c.amount)}", fontSize = 15.sp)
+            Status("✓ Returns to this wallet (${c.label}); the address was derived and checked on this device", Green)
         }
     }
 }
@@ -187,22 +187,22 @@ private fun Modifier.onFullyVisible(seen: () -> Unit): Modifier = onGloballyPosi
 @Composable
 private fun PaymentRow(p: Payment, target: Modifier = Modifier) {
     if (p.address == null) {
-        Text("附加数据 (OP_RETURN)" + (if (p.amount > 0) " ${formatBtc(p.amount)}" else ""), fontWeight = FontWeight.Bold)
+        Text("Attached data (OP_RETURN)" + (if (p.amount > 0) " ${formatBtc(p.amount)}" else ""), fontWeight = FontWeight.Bold)
         Mono(p.data.orEmpty(), fontSize = SmallSize, modifier = target)
-        Status("会公开写入区块链", WarnColor)
+        Status("Will be written to the blockchain publicly", WarnColor)
         p.alert?.let { Text(it, color = DangerColor, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
         return
     }
-    Text("${when (p.status) { RecipientStatus.SELF -> "转回本钱包"; RecipientStatus.OTHER_WALLET -> "转到本机另一个钱包"; else -> "转出" }} ${formatBtc(p.amount)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+    Text("${when (p.status) { RecipientStatus.SELF -> "Back to this wallet"; RecipientStatus.OTHER_WALLET -> "To another wallet on this device"; else -> "Send" }} ${formatBtc(p.amount)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     Small(formatSats(p.amount))
-    Label("收款地址")
+    Label("Recipient address")
     Mono(p.address, highlight = p.alert == null, fontSize = AddressSize, modifier = target)
     when {
         p.alert != null -> Text(p.alert, color = DangerColor, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        p.status == RecipientStatus.SELF -> Status("✓ 本钱包自己的地址（${p.ownLabel}）", Green)
-        p.status == RecipientStatus.OTHER_WALLET -> Status("本机另一个钱包的地址（${p.ownLabel}）。这笔钱会离开当前钱包，已计入总支出", WarnColor)
-        p.status == RecipientStatus.KNOWN -> Status("✓ 本机以前签过 ${p.timesBefore} 笔给这个地址的付款（签过不代表已到账）。如果是重试上一笔，请先确认上一笔没有广播，以免重复付款", Green)
-        else -> Status("本机从未签过给这个地址的付款：请逐字核对完整地址，不要只看开头和结尾", WarnColor)
+        p.status == RecipientStatus.SELF -> Status("✓ This wallet's own address (${p.ownLabel})", Green)
+        p.status == RecipientStatus.OTHER_WALLET -> Status("Address of another wallet on this device (${p.ownLabel}). The money leaves the current wallet and is included in the total", WarnColor)
+        p.status == RecipientStatus.KNOWN -> Status("✓ This device signed ${p.timesBefore} payment(s) to this address before (signed does not mean received). If you are retrying the last one, first make sure it was not broadcast, or you may pay twice", Green)
+        else -> Status("This device never signed a payment to this address: check the complete address character by character, not only its start and end", WarnColor)
     }
 }
 
@@ -235,10 +235,10 @@ private fun Details(review: Review) {
 
 @Composable
 fun SignatureScreen(ur: UR, onDone: () -> Unit) {
-    Page("签名完成") {
-        Text("在 BlueWallet 中点击“扫描已签名的交易”，扫描下面的二维码，核对后点击发送，由 BlueWallet 广播。")
+    Page("Signed") {
+        Text("In BlueWallet tap “Scan signed transaction”, scan the QR code below, check it and tap Send. BlueWallet broadcasts it.")
         AnimatedUrQr(ur)
-        Label("签名二维码不含私钥，但任何人拿到它都能广播这笔交易。改变主意时，不要让任何设备扫描它。")
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("完成") }
+        Label("The signature QR code contains no private key, but anyone who has it can broadcast this transaction. If you change your mind, do not let any device scan it.")
+        Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Done") }
     }
 }

@@ -29,7 +29,7 @@ class AuditFixes20270101Test {
         val report = consolidate(10_000, 1_000) // the report's sample: 90 % fee, nothing paid out
         assertEquals(Risk.DANGER, report.feeRisk); assertTrue(report.needsAcknowledgement)
         assertEquals(9_000L, report.spent); assertEquals(0L, report.sent)
-        assertTrue(report.warnings.any { it.second.contains("占这次动用资金的 90.0%") })
+        assertTrue(report.warnings.any { it.second.contains("90.0% of the coins spent") })
         assertEquals(Risk.DANGER, consolidate(10_000, 5_000).feeRisk)
         assertEquals(Risk.DANGER, consolidate(10_000, 7_500).feeRisk)
         assertEquals(Risk.WARN, consolidate(10_000, 9_000).feeRisk)
@@ -50,13 +50,13 @@ class AuditFixes20270101Test {
     @Test fun alertOnALatePaymentIsAlsoAWarningOnTop() {
         val outs = List(12) { Out(8_000, "0014".hexToBytes() + ByteArray(20) { i -> (it * 20 + i).toByte() }) } + Out(500, "6a0101".hexToBytes())
         val s = review(psbt(listOf(In(r0, 100_000)), outs)).summary
-        assertTrue(s.warnings.any { it.first == Risk.DANGER && it.second.startsWith("第 13 个收款") && it.second.contains("永久销毁") })
+        assertTrue(s.warnings.any { it.first == Risk.DANGER && it.second.startsWith("Payment 13") && it.second.contains("destroyed permanently") })
         assertTrue(s.needsAcknowledgement); assertEquals(100_000L, s.spent)
     }
 
     @Test fun fullChangeAddressIsInTheDetails() {
         val s = review(psbt(listOf(In(r0, 100_000)), listOf(Out(50_000, STRANGER), changeOut(49_000, 7)))).summary
-        assertTrue(s.fields.single { it.label.startsWith("找零 #7") }.value.contains(KEYS.account(true, 7).address))
+        assertTrue(s.fields.single { it.label.startsWith("Change #7") }.value.contains(KEYS.account(true, 7).address))
     }
 
     // M03
@@ -76,8 +76,8 @@ class AuditFixes20270101Test {
         fun check(m: Map<OutPoint, Long>) = SignLogic.requireStillValid(rv) { m[it] }
         check(emptyMap()); check(rv.coins) // nothing changed
         // A new conflict, even one that does not raise the bound (0.1.2 audit, R04).
-        assertTrue(rejected { check(mapOf(b to 50L)) }.contains("重新扫描"))
-        assertTrue(rejected { check(mapOf(b to 100_000_000L)) }.contains("重新扫描"))
+        assertTrue(rejected { check(mapOf(b to 50L)) }.contains("scan and review again"))
+        assertTrue(rejected { check(mapOf(b to 100_000_000L)) }.contains("scan and review again"))
     }
 
     // H02
@@ -108,22 +108,22 @@ class AuditFixes20270101Test {
         val p = SignLogic.parse(psbt(listOf(In(r0, 100_000)), listOf(Out(99_000, STRANGER))))
         assertSame(WALLET, SignLogic.route(p, listOf(twin, WALLET)))
         // Without the right wallet the request is still refused, not signed with the wrong keys.
-        assertTrue(rejected { SignLogic.review(p, SignLogic.route(p, listOf(twin)), listOf(twin), emptyMap()) { null } }.contains("不是本钱包"))
+        assertTrue(rejected { SignLogic.review(p, SignLogic.route(p, listOf(twin)), listOf(twin), emptyMap()) { null } }.contains("not a bc1q address of this wallet"))
     }
 
     // L02
     @Test fun strictFieldsTotalsAndEmptyReferences() {
         val f = In(r0, 100_000).fields
         val late = psbt(listOf(In(r0, 100_000, fields = f + (byteArrayOf(1, 9) to txOut(5, r0.script)))), listOf(Out(99_000, STRANGER)))
-        assertTrue(rejected { review(late) }.contains("字段格式错误"))
+        assertTrue(rejected { review(late) }.contains("Malformed PSBT field"))
         val max = 21_000_000L * 100_000_000
-        assertTrue(rejected { review(psbt(listOf(In(r0, max), In(r1, max, vout = 1)), listOf(Out(max, STRANGER)))) }.contains("合计超出"))
-        assertTrue(rejected { review(psbt(listOf(In(r0, 100_000, hash = ByteArray(32), vout = 0xffffffffL)), listOf(Out(99_000, STRANGER)))) }.contains("没有引用"))
+        assertTrue(rejected { review(psbt(listOf(In(r0, max), In(r1, max, vout = 1)), listOf(Out(max, STRANGER)))) }.contains("add up to more"))
+        assertTrue(rejected { review(psbt(listOf(In(r0, 100_000, hash = ByteArray(32), vout = 0xffffffffL)), listOf(Out(99_000, STRANGER)))) }.contains("does not refer to any coin"))
     }
 
     // L03
     @Test fun replaceabilityIsWordedAsADeclaration() {
         fun rbf(seq: Long) = review(psbt(listOf(In(r0, 100_000, seq)), listOf(Out(99_000, STRANGER)))).summary.fields.single { "RBF" in it.label }.value
-        assertTrue(rbf(0x80000000L).startsWith("已声明")); assertTrue(rbf(0xffffffffL).startsWith("未声明"))
+        assertTrue(rbf(0x80000000L).startsWith("Signalled")); assertTrue(rbf(0xffffffffL).startsWith("Not signalled"))
     }
 }

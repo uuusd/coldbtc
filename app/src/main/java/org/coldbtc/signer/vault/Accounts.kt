@@ -18,7 +18,7 @@ class Account(val change: Boolean, val index: Int, val publicKey: ByteArray) {
     val script: ByteArray get() = Script.p2wpkh(pubKeyHash)
     val address: String = Segwit.encode(0, pubKeyHash)
     val path: DerivationPath get() = BtcKeys.PATH.child(if (change) 1 else 0).child(index)
-    val label: String get() = if (change) "找零 #$index" else "收款 #$index"
+    val label: String get() = if (change) "Change #$index" else "Receive #$index"
 }
 
 /**

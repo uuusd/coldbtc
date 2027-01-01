@@ -100,7 +100,7 @@ class MainActivity : FragmentActivity() {
                 super.dispatchTouchEvent(cancel)
                 cancel.recycle()
             }
-            Toast.makeText(this, "有其他应用的窗口覆盖在屏幕上，已忽略这次点击。请关闭悬浮窗后再操作。", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Another app's window is covering the screen, so this tap was ignored. Close the floating window and try again.", Toast.LENGTH_LONG).show()
         }
         if (obscuredGesture) return true
         return super.dispatchTouchEvent(ev)
@@ -163,11 +163,11 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
         scope.launch {
             if (!operation.compareAndSet(false, true)) {
                 busy = false
-                error = "本机正在进行另一个操作，请完成或取消后再试。"
+                error = "Another operation is in progress on this device. Finish or cancel it, then try again."
                 return@launch
             }
             try { block() }
-            catch (e: AuthCancelledException) { error = e.message?.takeIf { it.isNotBlank() }?.let { "已取消：$it" } ?: "已取消验证" }
+            catch (e: AuthCancelledException) { error = e.message?.takeIf { it.isNotBlank() }?.let { "Cancelled: $it" } ?: "Authentication cancelled" }
             catch (e: RejectedException) { error = e.message }
             catch (e: SeedStore.UnavailableException) { error = e.message }
             catch (e: Exception) { error = "${e.javaClass.simpleName}: ${e.message}" }
@@ -180,8 +180,8 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
     /** Tells the user when the seed key could not be put into secure hardware on this device. */
     fun warnIfNoHardware(w: Wallet) {
         val p = w.seedStore.protection()
-        if (!p.hardware) error = "注意：系统报告 ${w.name} 的种子保护为「${p.label}」，没有确认的 StrongBox 或 TEE 硬件保护。" +
-            "取得 root 权限的攻击者更容易接触到加密密钥。建议只存放小额资产，或换用支持硬件密钥库的设备。"
+        if (!p.hardware) error = "Note: the system reports the seed protection of ${w.name} as “${p.label}”, with no confirmed StrongBox or TEE hardware protection. " +
+            "An attacker with root access can reach the encryption key more easily. Keep only small amounts here, or use a device with a hardware-backed keystore."
     }
 
     /** A new key and its unlocked cipher; the key is removed again when the prompt is cancelled. */
@@ -196,7 +196,7 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
         try {
             // Off the main thread: recognising own addresses derives a few hundred public keys the first time.
             screen = withContext(Dispatchers.Default) {
-                if (ur.type != BtcUr.TYPE_PSBT) throw RejectedException("不支持的二维码类型: ${ur.type}")
+                if (ur.type != BtcUr.TYPE_PSBT) throw RejectedException("Unsupported QR code type: ${ur.type}")
                 val psbt = SignLogic.parse(BtcUr.decodePsbt(ur.cborBytes))
                 val wallets = store.wallets
                 val own = wallets.map { OwnWallet(it.name, it.fingerprint, it.keys) }
@@ -208,10 +208,10 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
         } catch (e: RejectedException) {
             home(); throw e
         } catch (e: Exception) {
-            home(); throw RejectedException("无法解析签名请求: ${e.message}")
+            home(); throw RejectedException("Cannot parse the signing request: ${e.message}")
         } catch (e: OutOfMemoryError) {
             // Last line of defence for hostile input: CborGuard should already have rejected it.
-            home(); throw RejectedException("签名请求数据异常（过大），已拒绝")
+            home(); throw RejectedException("The signing request is abnormal (too large) and was refused")
         }
     }
 
@@ -242,22 +242,22 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
             is Screen.Configure -> ConfigureScreen(s.words, store.defaultName(), onBack = home) { passphrase, pinOnly, name ->
                 run {
                     val keyguard = activity.getSystemService(KeyguardManager::class.java)
-                    if (!keyguard.isDeviceSecure) throw RejectedException("请先在系统设置中设置锁屏密码（PIN），再保存钱包。")
+                    if (!keyguard.isDeviceSecure) throw RejectedException("Set a screen lock (PIN) in the system settings before saving a wallet.")
                     val seed = withContext(Dispatchers.Default) { Bip39.toSeed(s.words, passphrase) }
                     try {
                         val existing = store.duplicateOf(seed)
                         if (existing != null) {
                             // Same seed: only a wallet whose key is gone for good is written again, in place.
                             if (!withContext(Dispatchers.IO) { existing.seedStore.isLost() })
-                                throw RejectedException("这套助记词（含 BIP39 密码）已经导入过了：${existing.name}")
-                            val (pending, cipher) = newKey(existing.seedStore, pinOnly, "修复钱包", existing.name)
+                                throw RejectedException("These recovery words (with this BIP39 passphrase) are already imported: ${existing.name}")
+                            val (pending, cipher) = newKey(existing.seedStore, pinOnly, "Repair wallet", existing.name)
                             withContext(Dispatchers.Default) { store.rekey(existing, pending, cipher, seed, pinOnly) }
                             screen = Screen.Wallet(existing.id)
                             store.find(existing.id)?.let(::warnIfNoHardware)
-                            error = listOfNotNull("已修复原来的钱包「${existing.name}」，名称不变，可以继续签名。", error).joinToString("\n\n")
+                            error = listOfNotNull("The existing wallet “${existing.name}” was repaired. Its name is unchanged and it can sign again.", error).joinToString("\n\n")
                         } else {
                             val id = store.newId()
-                            val (pending, cipher) = newKey(store.seedStore(id), pinOnly, "加密保存钱包")
+                            val (pending, cipher) = newKey(store.seedStore(id), pinOnly, "Encrypt and save wallet")
                             withContext(Dispatchers.Default) { store.create(id, name, pending, cipher, seed, pinOnly) }
                             screen = Screen.Wallet(id)
                             store.find(id)?.let(::warnIfNoHardware)
@@ -272,7 +272,7 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
                     when (s.tab) {
                         Tab.WALLETS -> WalletsTab(store.wallets, store.damaged, onOpen = { screen = Screen.Wallet(it.id) }, onAdd = { screen = Screen.AddWallet }, onDamaged = { screen = Screen.Damaged })
                         Tab.SCAN -> ScanTab(onScanned = ::onScanned, onError = { error = it; home() })
-                        Tab.SETTINGS -> SettingsTab(store.wallets, addressBook.size, onClearAddressBook = { if (!addressBook.clear()) error = "记录没有清空：数据未能写入本机存储"; revision++ })
+                        Tab.SETTINGS -> SettingsTab(store.wallets, addressBook.size, onClearAddressBook = { if (!addressBook.clear()) error = "The history was not cleared: the data could not be written to storage"; revision++ })
                     }
                 }
                 TabBar(s.tab) { screen = Screen.Tabs(it) }
@@ -299,10 +299,10 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
                     onChangeAuth = { pinOnly ->
                         run {
                             val decrypt = withContext(Dispatchers.IO) { w.seedStore.decryptCipher() }
-                            val current = activity.authenticate(decrypt, "验证当前身份", w.name, w.pinOnly)
+                            val current = activity.authenticate(decrypt, "Verify your current identity", w.name, w.pinOnly)
                             val seed = store.loadSeed(w, current)
                             try {
-                                val (pending, cipher) = newKey(w.seedStore, pinOnly, if (pinOnly) "用锁屏密码确认" else "确认新的解锁方式", w.name)
+                                val (pending, cipher) = newKey(w.seedStore, pinOnly, if (pinOnly) "Confirm with the screen lock" else "Confirm the new unlock method", w.name)
                                 withContext(Dispatchers.Default) { store.rekey(w, pending, cipher, seed, pinOnly) }
                             } finally {
                                 seed.fill(0)
@@ -318,7 +318,7 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
                             val cipher = withContext(Dispatchers.IO) {
                                 try { w.seedStore.decryptCipher() } catch (e: SeedStore.UnavailableException) { null }
                             }
-                            if (cipher != null) activity.authenticate(cipher, "删除钱包", w.name, w.pinOnly)
+                            if (cipher != null) activity.authenticate(cipher, "Delete wallet", w.name, w.pinOnly)
                             store.delete(w.id)
                             home()
                         }
@@ -332,20 +332,20 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
                     run {
                         val started = stops
                         val decrypt = withContext(Dispatchers.IO) { w.seedStore.decryptCipher() }
-                        val cipher = activity.authenticate(decrypt, "签名 · ${w.name}", s.review.summary.let { "转出 ${formatBtc(it.sent)} · 手续费 ${formatBtc(it.worstFee)}" }, w.pinOnly)
+                        val cipher = activity.authenticate(decrypt, "Sign · ${w.name}", s.review.summary.let { "Send ${formatBtc(it.sent)} · fee ${formatBtc(it.worstFee)}" }, w.pinOnly)
                         val signed = withContext(Dispatchers.Default) {
                             store.withSeed(w, cipher) { seed ->
                                 // The review used cached public keys (own accounts, look-alike checks): refuse if they
                                 // no longer match the seed. The cache is repaired; the request must be scanned again.
-                                if (!store.verifyCache(w, seed)) throw RejectedException("本机缓存的公钥与种子不一致，已根据种子重建。请重新扫描签名请求，并核对 BlueWallet 中的地址。")
+                                if (!store.verifyCache(w, seed)) throw RejectedException("The public keys stored on this device did not match the seed and were rebuilt from it. Scan the signing request again, and check the addresses in BlueWallet.")
                                 SignLogic.sign(seed, s.review)
                             }
                         }
                         // Rejected, left or backgrounded meanwhile: the signature is discarded, never shown.
-                        if (stops != started || screen !== s) throw RejectedException("应用在签名过程中切到了后台或离开了审阅页面，本次签名已作废。请重新扫描。")
+                        if (stops != started || screen !== s) throw RejectedException("The app went to the background or left the review page while signing, so this signature was discarded. Please scan again.")
                         // Before the signature is shown: without this record a later request could lie about these amounts.
                         signedCoins.release(s.review)
-                        if (!addressBook.remember(s.review.summary.recipients)) error = "收款地址记录未能写入存储（不影响本次签名）"
+                        if (!addressBook.remember(s.review.summary.recipients)) error = "The recipient history could not be saved (this signature is not affected)"
                         screen = Screen.Signed(UR(BtcUr.TYPE_PSBT, BtcUr.encodePsbt(signed)))
                     }
                 }) }
@@ -357,7 +357,7 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
                         try { seeds.decryptCipher() } catch (e: SeedStore.UnavailableException) { null }
                     }
                     // The stored setting may be part of the damage: ask the Keystore which prompt the key accepts.
-                    if (cipher != null) activity.authenticate(cipher, "移除损坏的记录", record.name, seeds.keyIsPinOnly() ?: true)
+                    if (cipher != null) activity.authenticate(cipher, "Remove damaged records", record.name, seeds.keyIsPinOnly() ?: true)
                     store.delete(record.id)
                     if (store.damaged.isEmpty()) home()
                 }
@@ -369,8 +369,8 @@ private fun App(activity: FragmentActivity, store: WalletStore, addressBook: Add
     error?.let { msg ->
         AlertDialog(
             onDismissRequest = { error = null },
-            confirmButton = { TextButton(onClick = { error = null }) { Text("确定") } },
-            title = { Text("提示") },
+            confirmButton = { TextButton(onClick = { error = null }) { Text("OK") } },
+            title = { Text("Notice") },
             text = { Text(msg) },
         )
     }

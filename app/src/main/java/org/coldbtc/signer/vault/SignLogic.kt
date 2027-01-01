@@ -42,9 +42,9 @@ object SignLogic {
     fun parse(bytes: ByteArray): Psbt = try {
         Psbt.parse(bytes)
     } catch (e: FormatException) {
-        throw RejectedException("${e.message}，拒绝签名")
+        throw RejectedException("${e.message}. Refusing to sign")
     } catch (e: Exception) {
-        throw RejectedException("无法解析签名请求（${e.message}），拒绝盲签")
+        throw RejectedException("Cannot parse the signing request (${e.message}). Refusing to sign blindly")
     }
 
     /**
@@ -53,12 +53,12 @@ object SignLogic {
      */
     fun route(psbt: Psbt, wallets: List<OwnWallet>): OwnWallet {
         val declared = psbt.inputs.map { i -> i.origins.map { it.fingerprint.toHex() }.toSet() }
-        if (declared.any { it.isEmpty() }) throw RejectedException("请求中缺少派生路径，无法确认用哪个钱包签名。请用本机的连接二维码重新导入 BlueWallet。")
+        if (declared.any { it.isEmpty() }) throw RejectedException("The request has no derivation path, so the wallet for signing cannot be determined. Import the wallet into BlueWallet again with the connect QR code of this device.")
         val named = wallets.filter { w -> val fp = w.fingerprint.toHex(); declared.all { fp in it } }
         if (named.isNotEmpty()) return named.firstOrNull { ownAccount(psbt.inputs[0].origins, it) != null } ?: named[0]
         val all = declared.flatten().toSet()
-        if (all == setOf("00000000")) throw RejectedException("BlueWallet 里的这个钱包没有主指纹（可能是手动粘贴 zpub 导入的）。请删除后扫描本机的连接二维码重新导入。")
-        throw RejectedException("本机没有主指纹为 ${all.joinToString("、")} 的钱包，或请求混用了多个钱包的资金。")
+        if (all == setOf("00000000")) throw RejectedException("This wallet has no master fingerprint in BlueWallet (it may have been imported by pasting a zpub). Delete it there and import it again with the connect QR code of this device.")
+        throw RejectedException("There is no wallet with master fingerprint ${all.joinToString(", ")} on this device, or the request mixes coins of several wallets.")
     }
 
     /**
@@ -69,12 +69,12 @@ object SignLogic {
      */
     fun review(psbt: Psbt, wallet: OwnWallet, all: List<OwnWallet>, history: Map<String, Int>, historyLost: Boolean = false, signedAmount: (OutPoint) -> Long?): Review {
         val tx = psbt.tx
-        if (tx.version !in 1L..3L) throw RejectedException("不支持的交易版本 ${tx.version}，拒绝签名")
+        if (tx.version !in 1L..3L) throw RejectedException("Unsupported transaction version ${tx.version}. Refusing to sign")
         val warnings = mutableListOf<Pair<Risk, String>>()
 
         val accounts = psbt.inputs.mapIndexed { i, input ->
             ownAccount(input.origins, wallet)?.takeIf { it.script.contentEquals(input.utxo.script) }
-                ?: throw RejectedException("输入 ${i + 1} 不是本钱包（${wallet.name}）的 bc1q 地址，拒绝签名")
+                ?: throw RejectedException("Input ${i + 1} is not a bc1q address of this wallet (${wallet.name}). Refusing to sign")
         }
 
         val payments = mutableListOf<Payment>()
@@ -84,23 +84,23 @@ object SignLogic {
             val declared = ownAccount(psbt.outputs[i].origins, wallet)
             // An honest wallet never claims our key for a script that is not ours.
             if (psbt.outputs[i].origins.any { it.fingerprint.contentEquals(wallet.fingerprint) } && declared?.script?.contentEquals(out.script) != true)
-                throw RejectedException("输出 ${i + 1} 冒充本钱包的找零，但地址不是由本机密钥推导出来的。联网手机可能被篡改，拒绝签名。")
+                throw RejectedException("Output ${i + 1} claims to be change of this wallet, but its address was not derived from the keys on this device. The online phone may be compromised. Refusing to sign.")
             val hex = out.script.toHex()
             val here = declared ?: wallet.keys.window[hex]
             when (val s = Script.parse(out.script)) {
-                null -> throw RejectedException("输出 ${i + 1} 使用了无法识别的脚本，拒绝盲签")
+                null -> throw RejectedException("Output ${i + 1} uses an unknown script. Refusing to sign blindly")
                 is Script.Data -> payments += Payment(out.value, null, RecipientStatus.NEW, data = describeData(s.data),
-                    alert = if (out.value > 0) "这个输出里的 ${formatBtc(out.value)} 会被永久销毁" else null)
+                    alert = if (out.value > 0) "The ${formatBtc(out.value)} in this output will be destroyed permanently" else null)
                 is Script.Pay -> when {
                     here != null && here.change -> {
                         change += Change(out.value, here.address, here.label)
                         if (here.index >= MAX_INDEX) warnings += Risk.DANGER to
-                            "找零地址的序号异常大（#${here.index}）。用助记词恢复钱包时可能扫描不到这笔钱，不正常，建议拒绝。"
+                            "The number of the change address is abnormally high (#${here.index}). A wallet restored from the recovery words may not find this money. This is not normal; you should reject it."
                     }
                     here != null -> {
                         payments += Payment(out.value, s.address, RecipientStatus.SELF, ownLabel = "${wallet.name} ${here.label}")
                         if (here.index >= MAX_INDEX) warnings += Risk.DANGER to
-                            "收款地址的序号异常大（#${here.index}）。用助记词恢复钱包时可能扫描不到这笔钱，不正常，建议拒绝。"
+                            "The number of the receive address is abnormally high (#${here.index}). A wallet restored from the recovery words may not find this money. This is not normal; you should reject it."
                     }
                     else -> {
                         val other = all.firstNotNullOfOrNull { w -> w.keys.window[hex]?.let { "${w.name} ${it.label}" } }
@@ -109,20 +109,20 @@ object SignLogic {
                         payments += Payment(out.value, s.address,
                             status = when { other != null -> RecipientStatus.OTHER_WALLET; times > 0 -> RecipientStatus.KNOWN; else -> RecipientStatus.NEW },
                             ownLabel = other, timesBefore = times,
-                            alert = twin?.let { "疑似地址投毒：和本机地址或以前的收款地址 $it 首尾相同，但中间不同" })
+                            alert = twin?.let { "Possible address poisoning: same start and end as your own or an earlier recipient address $it, but a different middle" })
                     }
                 }
             }
         }
 
         // Listed with the other warnings on top as well: with many outputs the payment itself may be off screen.
-        payments.forEachIndexed { i, p -> p.alert?.let { warnings += Risk.DANGER to "第 ${i + 1} 个收款：$it" } }
+        payments.forEachIndexed { i, p -> p.alert?.let { warnings += Risk.DANGER to "Payment ${i + 1}: $it" } }
 
         val totalIn = psbt.inputs.sumOf { it.utxo.value }
         val totalOut = tx.outputs.sumOf { it.value }
         val fee = totalIn - totalOut
-        if (totalIn > MAX_MONEY || totalOut > MAX_MONEY) throw RejectedException("金额合计超出比特币总量，拒绝签名")
-        if (fee < 0) throw RejectedException("输出总额大于输入总额，交易无效，拒绝签名")
+        if (totalIn > MAX_MONEY || totalOut > MAX_MONEY) throw RejectedException("The amounts add up to more than the total Bitcoin supply. Refusing to sign")
+        if (fee < 0) throw RejectedException("The outputs exceed the inputs, so the transaction is invalid. Refusing to sign")
 
         // BIP143 signatures commit to the amount of their own input only. By lying about a different input in each of
         // two requests, an online phone could collect one valid signature per input for a transaction whose real fee
@@ -131,14 +131,14 @@ object SignLogic {
         val conflicts = conflicts(psbt, signedAmount)
         conflicts.forEach { i ->
             warnings += Risk.DANGER to
-                "输入 ${i + 1} 的金额前后不一致：这次声明 ${formatBtc(psbt.inputs[i].utxo.value)}，本机以前为同一笔资金签过 ${formatBtc(signedAmount(tx.inputs[i].outPoint)!!)}。" +
-                    "联网手机可能在伪造金额以骗取高额手续费，建议拒绝。"
+                "The amount of input ${i + 1} is inconsistent: the request now declares ${formatBtc(psbt.inputs[i].utxo.value)}, but this device signed ${formatBtc(signedAmount(tx.inputs[i].outPoint)!!)} for the same coin before. " +
+                    "The online phone may be faking amounts to cause a very high fee. You should reject this."
         }
         // With a single input a false amount only makes the signature invalid.
         val unproven = psbt.inputs.count { !it.proven }
         if (unproven > 0 && psbt.inputs.size > 1) warnings +=
-            if (historyLost) Risk.WARN to "$unproven 笔输入的金额只是联网手机的声明，而本机的金额记录曾经损坏或丢失，可能发现不了前后谎报。签名前请在可信的区块浏览器上核对每笔输入的金额。"
-            else Risk.INFO to "$unproven 笔输入的金额只是联网手机的声明，本机无法证实。下面的手续费按这些金额和本机的签名记录计算。"
+            if (historyLost) Risk.WARN to "The amounts of $unproven input(s) are only claims of the online phone, and this device's record of amounts was damaged or lost, so it may miss a false claim. Before signing, check the amount of every input in a block explorer you trust."
+            else Risk.INFO to "The amounts of $unproven input(s) are only claims of the online phone; this device cannot prove them. The fee below is based on these amounts and on this device's signing record."
         val worstFee = worstFee(psbt, signedAmount)
 
         val vsize = tx.signedVsize
@@ -153,27 +153,27 @@ object SignLogic {
             rate > 100 || (paid > 0 && worstFee > paid / 10) || (paid == 0L && share > 0.05) -> Risk.WARN
             else -> Risk.INFO
         }
-        if (feeRisk != Risk.INFO) warnings += feeRisk to "手续费偏高：${formatBtc(worstFee)}，费率约 ${formatOneDecimal(rate)} 聪/vB" +
-            (if (paid > 0) "，相当于付款金额的 ${formatOneDecimal(worstFee * 100.0 / paid)}%" else "，占这次动用资金的 ${formatOneDecimal(share * 100)}%") + "。请和 BlueWallet 中设置的手续费核对。"
-        if (rate < 1) warnings += Risk.WARN to "手续费率低于 1 聪/vB，可能很久都不会确认，或不被网络转发。"
+        if (feeRisk != Risk.INFO) warnings += feeRisk to "High fee: ${formatBtc(worstFee)}, about ${formatOneDecimal(rate)} sat/vB" +
+            (if (paid > 0) ", ${formatOneDecimal(worstFee * 100.0 / paid)}% of the payment" else ", ${formatOneDecimal(share * 100)}% of the coins spent") + ". Compare it with the fee set in BlueWallet."
+        if (rate < 1) warnings += Risk.WARN to "The fee rate is below 1 sat/vB: the transaction may stay unconfirmed for a long time or not be relayed."
 
         if (tx.lockTime != 0L && tx.inputs.any { it.sequence != 0xffffffffL }) warnings += Risk.WARN to
-            (if (tx.lockTime < 500_000_000) "这笔交易在区块高度 ${tx.lockTime} 之后才能上链。" else "这笔交易在指定时间（Unix ${tx.lockTime}）之后才能上链。")
+            (if (tx.lockTime < 500_000_000) "This transaction can only be mined after block height ${tx.lockTime}." else "This transaction can only be mined after a certain time (Unix ${tx.lockTime}).")
         if (tx.version >= 2 && tx.inputs.any { it.sequence and 0x80000000L == 0L && it.sequence and 0xffff != 0L })
-            warnings += Risk.WARN to "这笔交易带有相对时间锁，需要等待一段时间才能上链。"
+            warnings += Risk.WARN to "This transaction has a relative time lock and can only be mined after a waiting time."
 
         val replaceable = tx.inputs.any { it.sequence < 0xfffffffeL }
         val fields = buildList {
-            add(Field("输入总额（${tx.inputs.size} 个输入）", "${formatBtc(totalIn)}\n${formatSats(totalIn)}"))
+            add(Field("Total of ${tx.inputs.size} input(s)", "${formatBtc(totalIn)}\n${formatSats(totalIn)}"))
             psbt.inputs.forEachIndexed { i, input ->
-                add(Field("输入 ${i + 1} · ${accounts[i].label} · ${if (input.proven) "金额已由前序交易证实" else "金额由联网端声明"}",
+                add(Field("Input ${i + 1} · ${accounts[i].label} · ${if (input.proven) "amount proven by the previous transaction" else "amount declared by the online device"}",
                     "${formatBtc(input.utxo.value)}\n${accounts[i].address}\n${tx.inputs[i].outPoint}"))
             }
-            add(Field("输出总额（${tx.outputs.size} 个输出）", "${formatBtc(totalOut)}\n${formatSats(totalOut)}"))
-            change.forEach { add(Field("${it.label}（由本机推导）", "${formatBtc(it.amount)}\n${it.address}")) }
-            add(Field("大小", "约 $vsize vB"))
-            add(Field("加速 (RBF)", if (replaceable) "已声明可替换：未确认前可以提高手续费重发" else "未声明可替换（部分节点仍可能接受替换）"))
-            add(Field("交易 ID", tx.txidHash.reversedArray().toHex()))
+            add(Field("Total of ${tx.outputs.size} output(s)", "${formatBtc(totalOut)}\n${formatSats(totalOut)}"))
+            change.forEach { add(Field("${it.label} (derived on this device)", "${formatBtc(it.amount)}\n${it.address}")) }
+            add(Field("Size", "about $vsize vB"))
+            add(Field("Replace-by-fee (RBF)", if (replaceable) "Signalled: can be sent again with a higher fee until confirmed" else "Not signalled (some nodes may still accept a replacement)"))
+            add(Field("Transaction ID", tx.txidHash.reversedArray().toHex()))
         }
         return Review(psbt, accounts, TxSummary(payments, change, fee, worstFee, rate, feeRisk, warnings, fields), conflicts)
     }
@@ -193,7 +193,7 @@ object SignLogic {
     /** Refuses to release a signature when the fee bound or the amount conflicts that were reviewed have changed. */
     fun requireStillValid(review: Review, signedAmount: (OutPoint) -> Long?) {
         if (worstFee(review.psbt, signedAmount) != review.summary.worstFee || conflicts(review.psbt, signedAmount) != review.conflicts)
-            throw RejectedException("审阅之后，本机的金额记录发生了变化，这次签名已作废。请重新扫描并审阅。")
+            throw RejectedException("This device's record of amounts changed after the review, so this signature was discarded. Please scan and review again.")
     }
 
     /**
@@ -205,10 +205,10 @@ object SignLogic {
         val sigs = review.accounts.mapIndexed { i, account ->
             val node = Bip32.derive(seed, account.path)
             try {
-                if (!Secp256k1.publicKey(node.key).contentEquals(account.publicKey)) throw RejectedException("派生出的公钥与地址不一致，拒绝签名")
+                if (!Secp256k1.publicKey(node.key).contentEquals(account.publicKey)) throw RejectedException("The derived public key does not match the address. Refusing to sign")
                 val hash = review.psbt.tx.p2wpkhSigHash(i, account.pubKeyHash, review.psbt.inputs[i].utxo.value)
                 val sig = Secp256k1.sign(node.key, hash)
-                check(Secp256k1.verify(account.publicKey, hash, sig)) { "签名自检失败" }
+                check(Secp256k1.verify(account.publicKey, hash, sig)) { "The self-check of the signature failed" }
                 account.publicKey to sig.der() + byteArrayOf(Tx.SIGHASH_ALL.toByte())
             } finally {
                 node.wipe()
@@ -231,5 +231,5 @@ object SignLogic {
         return p == prefix(b) && a.drop(p.length).take(3) == b.drop(p.length).take(3) && a.takeLast(3) == b.takeLast(3)
     }
 
-    private fun describeData(d: ByteArray): String = if (d.isEmpty()) "（空）" else d.toHex().chunked(64).joinToString("\n")
+    private fun describeData(d: ByteArray): String = if (d.isEmpty()) "(empty)" else d.toHex().chunked(64).joinToString("\n")
 }

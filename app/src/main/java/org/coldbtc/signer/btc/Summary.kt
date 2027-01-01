@@ -53,4 +53,4 @@ class TxSummary(
 // Fixed locale: some system languages write numbers in their own digits, which cannot be compared with BlueWallet.
 fun formatBtc(sats: Long): String = "%d.%08d BTC".format(java.util.Locale.US, sats / COIN, sats % COIN)
 fun formatOneDecimal(v: Double): String = "%.1f".format(java.util.Locale.US, v)
-fun formatSats(sats: Long): String = "%,d 聪".format(java.util.Locale.US, sats)
+fun formatSats(sats: Long): String = "%,d sat".format(java.util.Locale.US, sats)

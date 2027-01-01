@@ -30,9 +30,9 @@ class AuditFixes013Test {
     }
 
     @Test fun defaultNamesAreNotReused() {
-        assertEquals("钱包 1", WalletStore.freeName(1, emptyList()))
-        assertEquals("钱包 4", WalletStore.freeName(3, listOf("钱包 2", "钱包 3")))
-        assertEquals("钱包 2", WalletStore.freeName(2, listOf("钱包 1", "savings")))
+        assertEquals("Wallet 1", WalletStore.freeName(1, emptyList()))
+        assertEquals("Wallet 4", WalletStore.freeName(3, listOf("Wallet 2", "Wallet 3")))
+        assertEquals("Wallet 2", WalletStore.freeName(2, listOf("Wallet 1", "savings")))
     }
 
     @Test fun amountsUseTheSameDigitsInEveryLanguage() {
@@ -40,7 +40,7 @@ class AuditFixes013Test {
         try {
             for (t in listOf("zh-CN", "de-DE", "ar-EG", "fa-IR", "bn-BD")) {
                 Locale.setDefault(Locale.forLanguageTag(t))
-                assertEquals("1.23456789 BTC", formatBtc(123_456_789)); assertEquals("1,234,567 聪", formatSats(1_234_567)); assertEquals("71.8", formatOneDecimal(71.77))
+                assertEquals("1.23456789 BTC", formatBtc(123_456_789)); assertEquals("1,234,567 sat", formatSats(1_234_567)); assertEquals("71.8", formatOneDecimal(71.77))
             }
         } finally { Locale.setDefault(old) }
     }

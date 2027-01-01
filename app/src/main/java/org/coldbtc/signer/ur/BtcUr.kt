@@ -53,7 +53,7 @@ object BtcUr {
 
     fun decodePsbt(cbor: ByteArray): ByteArray {
         CborGuard.check(cbor)
-        return (CborDecoder.decode(cbor).singleOrNull() as? ByteString)?.bytes ?: throw IllegalArgumentException("签名请求格式错误")
+        return (CborDecoder.decode(cbor).singleOrNull() as? ByteString)?.bytes ?: throw IllegalArgumentException("Malformed signing request")
     }
 
     fun encodePsbt(psbt: ByteArray): ByteArray = encode(ByteString(psbt))

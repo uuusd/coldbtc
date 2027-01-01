@@ -47,7 +47,7 @@ import org.coldbtc.signer.vault.Wallet
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 
-enum class Tab(val label: String) { WALLETS("钱包"), SCAN("扫描"), SETTINGS("设置") }
+enum class Tab(val label: String) { WALLETS("Wallets"), SCAN("Scan"), SETTINGS("Settings") }
 
 /** Bottom navigation, as in AirGap Vault: wallets, scan, settings. */
 @Composable
@@ -67,12 +67,12 @@ fun TabBar(selected: Tab, onSelect: (Tab) -> Unit) {
 
 @Composable
 fun WalletsTab(wallets: List<Wallet>, damaged: List<DamagedRecord>, onOpen: (Wallet) -> Unit, onAdd: () -> Unit, onDamaged: () -> Unit) {
-    Page("钱包", bottomInset = false, actions = {
-        IconButton(onClick = onAdd) { Icon(ColdIcons.Add, contentDescription = "添加钱包") }
+    Page("Wallets", bottomInset = false, actions = {
+        IconButton(onClick = onAdd) { Icon(ColdIcons.Add, contentDescription = "Add wallet") }
     }) {
         if (damaged.isNotEmpty()) {
-            Banner(Risk.DANGER, "有 ${damaged.size} 个钱包的本机记录损坏或不完整，已停止显示它的地址，以免收款到错误地址。数据没有删除。请先用助记词重新导入，核对收款 #0 地址，再移除损坏的记录。")
-            OutlinedButton(onClick = onDamaged, modifier = Modifier.fillMaxWidth()) { Text("移除损坏的记录") }
+            Banner(Risk.DANGER, "The local record of ${damaged.size} wallet(s) is damaged or incomplete. Its addresses are no longer shown, so that nothing is received at a wrong address. No data was deleted. First import the wallet again with its recovery words and check the address Receive #0, then remove the damaged record.")
+            OutlinedButton(onClick = onDamaged, modifier = Modifier.fillMaxWidth()) { Text("Remove damaged records") }
         }
         wallets.forEach { w ->
             ListCard {
@@ -85,57 +85,57 @@ fun WalletsTab(wallets: List<Wallet>, damaged: List<DamagedRecord>, onOpen: (Wal
         }
         OutlinedButton(onClick = onAdd, modifier = Modifier.fillMaxWidth()) {
             Icon(ColdIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("添加钱包", modifier = Modifier.padding(start = 6.dp))
+            Text("Add wallet", modifier = Modifier.padding(start = 6.dp))
         }
-        Label("签名时按请求中的主指纹自动选择对应的钱包，不需要先切换。")
+        Label("The wallet for signing is chosen by the master fingerprint in the request; you do not need to switch first.")
     }
 }
 
 @Composable
 fun DamagedScreen(records: List<DamagedRecord>, onBack: () -> Unit, onRemove: (DamagedRecord) -> Unit) {
-    Page("损坏的记录", onBack) {
-        Banner(Risk.DANGER, "移除后，本机上这条记录的加密种子会被永久清除，只能用助记词恢复。请先用助记词（和 BIP39 密码，如果有）重新导入这个钱包，并核对收款 #0 地址。")
+    Page("Damaged records", onBack) {
+        Banner(Risk.DANGER, "Removing a record permanently erases its encrypted seed from this device; only the recovery words can restore it. First import the wallet again with its recovery words (and BIP39 passphrase, if any) and check the address Receive #0.")
         records.forEach { r ->
             key(r.id) {
                 var confirm by remember { mutableStateOf("") }
                 InfoCard {
                     Text(r.name, fontWeight = FontWeight.SemiBold)
-                    Label("记录编号 ${r.id}")
-                    Label("输入 DELETE（或“删除”）以确认。种子还能解密时，需要验证身份。")
+                    Label("Record ID ${r.id}")
+                    Label("Type DELETE to confirm. If the seed can still be decrypted, you must authenticate.")
                     OutlinedTextField(confirm, { confirm = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedButton(onClick = { onRemove(r) }, enabled = isDeleteWord(confirm), modifier = Modifier.fillMaxWidth()) { Text("移除这条记录") }
+                    OutlinedButton(onClick = { onRemove(r) }, enabled = isDeleteWord(confirm), modifier = Modifier.fillMaxWidth()) { Text("Remove this record") }
                 }
             }
         }
     }
 }
 
-private fun isDeleteWord(s: String) = s.trim().let { it == "DELETE" || it == "删除" }
+private fun isDeleteWord(s: String) = s.trim().let { it == "DELETE" }
 
 @Composable
 fun ScanTab(onScanned: (UR) -> Unit, onError: (String) -> Unit) {
-    Page("扫描签名请求", bottomInset = false) {
-        Label("扫描 BlueWallet 显示的动态二维码")
+    Page("Scan a signing request", bottomInset = false) {
+        Label("Scan the animated QR code shown by BlueWallet")
         UrScanner(onResult = onScanned, onError = onError)
     }
 }
 
 @Composable
 fun SettingsTab(wallets: List<Wallet>, addressBookSize: Int, onClearAddressBook: () -> Unit) {
-    Page("设置", bottomInset = false) {
-        Label("收款地址记录")
+    Page("Settings", bottomInset = false) {
+        Label("Recipient history")
         InfoCard {
-            Text("已记住 $addressBookSize 个收款地址")
-            Label("每签一笔付款，就记住它的收款地址和签名次数（只有地址和次数；签了但没广播的也算）。之后审阅时会显示“从未签过”或“签过 N 笔”，并对首尾相同但中间不同的地址（地址投毒）发出红色警告。")
+            Text("$addressBookSize recipient address(es) remembered")
+            Label("For every payment you sign, the recipient address and the number of signatures are remembered (only these; signed but never broadcast payments count too). Later reviews show “never signed” or “signed N times”, and warn in red about an address with the same start and end but a different middle (address poisoning).")
         }
-        OutlinedButton(onClick = onClearAddressBook, enabled = addressBookSize > 0, modifier = Modifier.fillMaxWidth()) { Text("清空记录") }
+        OutlinedButton(onClick = onClearAddressBook, enabled = addressBookSize > 0, modifier = Modifier.fillMaxWidth()) { Text("Clear history") }
 
-        Label("关于")
+        Label("About")
         InfoCard {
             Text("ColdBTC ${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.SemiBold)
-            Label("${wallets.size} 个钱包 · 无网络权限 · 只签交易，不签消息")
+            Label("${wallets.size} wallet(s) · no network permission · signs transactions only, no messages")
             ProtectionSummary(wallets)
-            Label("钱包的名称、解锁方式和删除，在钱包页右上角的齿轮里。")
+            Label("Name, unlock method and deletion of a wallet are behind the gear at the top right of its page.")
         }
     }
 }
@@ -146,8 +146,8 @@ private fun ProtectionSummary(wallets: List<Wallet>) {
     if (wallets.isEmpty()) return
     val levels = remember(wallets.map { it.id }) { wallets.map { it.seedStore.protection() } }
     val counts = levels.groupingBy { it }.eachCount()
-    Label("种子加密：" + counts.entries.joinToString("，") { (p, n) -> if (wallets.size == 1) p.label else "${p.label} ×$n" })
-    if (levels.any { !it.hardware }) Text("有钱包的种子没有确认的硬件保护，详见钱包页。", color = DangerColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    Label("Seed encryption: " + counts.entries.joinToString(", ") { (p, n) -> if (wallets.size == 1) p.label else "${p.label} ×$n" })
+    if (levels.any { !it.hardware }) Text("The seed of at least one wallet has no confirmed hardware protection; see the wallet page.", color = DangerColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
 }
 
 @Composable
@@ -159,15 +159,15 @@ fun WalletScreen(
     onSettings: () -> Unit,
 ) {
     Page(wallet.name, onBack, actions = {
-        IconButton(onClick = onSettings) { Icon(ColdIcons.Settings, contentDescription = "钱包设置") }
+        IconButton(onClick = onSettings) { Icon(ColdIcons.Settings, contentDescription = "Wallet settings") }
     }) {
         InfoCard {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 WalletAvatar(wallet.name, wallet.fingerprint, 56.dp)
                 Column {
                     Text(wallet.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Label("主指纹 ${wallet.fingerprint.toHex()}")
-                    Label(if (wallet.pinOnly) "仅锁屏密码" else "指纹等生物识别，或锁屏密码")
+                    Label("Master fingerprint ${wallet.fingerprint.toHex()}")
+                    Label(if (wallet.pinOnly) "Screen lock only" else "Biometrics or screen lock")
                     val protection = remember(wallet.id) { wallet.seedStore.protection() }
                     if (protection.hardware) Label(protection.label)
                     else Text(protection.label, color = DangerColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -176,12 +176,12 @@ fun WalletScreen(
         }
         var lost by remember(wallet) { mutableStateOf(false) }
         LaunchedEffect(wallet) { lost = withContext(Dispatchers.IO) { wallet.seedStore.isLost() } }
-        if (lost) Banner(Risk.DANGER, "这个钱包的系统密钥已失效（可能取消过锁屏），或加密的种子文件已损坏，不能再签名。请用助记词重新导入，会自动修复这个钱包。修复前不要再往这里收款。")
+        if (lost) Banner(Risk.DANGER, "The system key of this wallet is no longer valid (the screen lock may have been removed) or its encrypted seed file is damaged. It can no longer sign. Import the recovery words again to repair this wallet automatically. Do not receive funds here before that.")
         Button(onClick = onConnect, modifier = Modifier.fillMaxWidth()) {
             Icon(ColdIcons.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("连接 BlueWallet", modifier = Modifier.padding(start = 6.dp))
+            Text("Connect BlueWallet", modifier = Modifier.padding(start = 6.dp))
         }
-        Label("收款前先核对：BlueWallet 显示的收款地址必须能在这里找到，序号可以不同。")
+        Label("Check before receiving: the receive address BlueWallet shows must be in this list; its number may differ.")
         AddressList(wallet, change = false, onAccount)
         AddressList(wallet, change = true, onAccount)
     }
@@ -192,7 +192,7 @@ fun WalletScreen(
 private fun AddressList(wallet: Wallet, change: Boolean, onAccount: (Account) -> Unit) {
     var count by rememberSaveable(wallet.id, change) { mutableIntStateOf(if (change) 0 else PAGE) }
     val accounts = remember(wallet.id, change, count) { (0 until count).map { wallet.keys.account(change, it) } }
-    Label(if (change) "找零地址 m/84'/0'/0'/1/n（由 BlueWallet 自动使用，不要拿来收款）" else "收款地址 m/84'/0'/0'/0/n")
+    Label(if (change) "Change addresses m/84'/0'/0'/1/n (used by BlueWallet automatically; do not receive on them)" else "Receive addresses m/84'/0'/0'/0/n")
     if (accounts.isNotEmpty()) ListCard {
         accounts.forEachIndexed { i, a ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.background)
@@ -200,7 +200,7 @@ private fun AddressList(wallet: Wallet, change: Boolean, onAccount: (Account) ->
         }
     }
     if (count < MAX_LISTED) OutlinedButton(onClick = { count += PAGE }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (count == 0) "显示找零地址" else "再显示 $PAGE 个")
+        Text(if (count == 0) "Show change addresses" else "Show $PAGE more")
     }
 }
 
@@ -220,31 +220,31 @@ fun AccountScreen(wallet: Wallet, account: Account, onBack: () -> Unit) {
     Page("${wallet.name} · ${account.label}", onBack) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) { StaticQr(account.address) }
         InfoCard {
-            Label(if (account.change) "找零地址" else "收款地址")
+            Label(if (account.change) "Change address" else "Receive address")
             Mono(account.address)
-            Label("派生路径 ${account.path}")
+            Label("Derivation path ${account.path}")
         }
-        if (account.change) Banner(Risk.WARN, "这是找零地址，供 BlueWallet 内部使用。收款请用“收款”列表里的地址。")
-        else Label("这是由本机密钥推导的地址。收款前请核对 BlueWallet 显示的地址和它逐字一致。")
+        if (account.change) Banner(Risk.WARN, "This is a change address for BlueWallet's internal use. To receive, use an address from the receive list.")
+        else Label("This address was derived from the keys on this device. Before receiving, check that the address BlueWallet shows matches it character by character.")
     }
 }
 
 @Composable
 fun ConnectScreen(wallet: Wallet, onBack: () -> Unit) {
     val ur = remember(wallet.id) { UR(BtcUr.TYPE_ACCOUNT, wallet.keys.accountUr(wallet.fingerprint)) }
-    Page("连接 BlueWallet", onBack) {
-        Text("${wallet.name}：在联网手机的 BlueWallet 中：添加钱包 → 导入钱包 → 扫描或导入文件，然后扫描下面的二维码。")
+    Page("Connect BlueWallet", onBack) {
+        Text("${wallet.name}: in BlueWallet on your online phone: Add wallet → Import wallet → Scan or import a file, then scan the QR code below.")
         AnimatedUrQr(ur, fragmentLen = 400)
         InfoCard {
-            Label("导入后请核对第一个收款地址（收款 #0）")
+            Label("After the import, check the first receive address (Receive #0)")
             Mono(wallet.keys.first.address)
-            Label("主指纹 ${wallet.fingerprint.toHex()}")
-            Label("扩展公钥")
+            Label("Master fingerprint ${wallet.fingerprint.toHex()}")
+            Label("Extended public key")
             Mono(wallet.keys.zpub, fontSize = 12.sp)
         }
-        Label("第一次转账时，BlueWallet 会询问是否配合硬件钱包使用，请选择“是”。")
-        Label("隐私提示：扩展公钥不能用来转账，但拿到它的人能看到这个钱包的全部地址和余额，不要发给别人。")
-        Label("只支持 bc1q（m/84'/0'/0'）。如果这套助记词在别的钱包里用过 1、3 或 bc1p 开头的地址，那些资金不会显示，也不能用本机签名。")
+        Label("On the first transfer BlueWallet asks whether to use this wallet with a hardware wallet: choose Yes.")
+        Label("Privacy: the extended public key cannot move funds, but anyone who has it can see all addresses and the balance of this wallet. Do not share it.")
+        Label("Only bc1q (m/84'/0'/0') is supported. If these recovery words were used in another wallet with addresses starting with 1, 3 or bc1p, those funds are not shown and cannot be signed for here.")
     }
 }
 
@@ -258,29 +258,29 @@ fun WalletSettingsScreen(
 ) {
     var name by remember { mutableStateOf(wallet.name) }
     var confirmText by remember { mutableStateOf("") }
-    Page("钱包设置", onBack) {
-        Label("名称")
+    Page("Wallet settings", onBack) {
+        Label("Name")
         OutlinedTextField(name, { name = it.take(32) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedButton(onClick = { onRename(name.trim()) }, enabled = name.isNotBlank() && name.trim() != wallet.name, modifier = Modifier.fillMaxWidth()) {
-            Text("保存名称")
+            Text("Save name")
         }
 
-        Label("签名时的身份验证")
+        Label("Authentication for signing")
         InfoCard {
-            Text(if (wallet.pinOnly) "当前：仅锁屏密码（PIN、图案或密码）" else "当前：指纹等生物识别，或锁屏密码")
-            Label("切换时会在系统密钥库中生成新密钥（优先 StrongBox 安全芯片，其次 TEE）重新加密种子，需要先后验证两次。")
+            Text(if (wallet.pinOnly) "Now: screen lock only (PIN, pattern or password)" else "Now: biometrics or screen lock")
+            Label("Changing this creates a new key in the system keystore (StrongBox secure element if available, otherwise TEE) and encrypts the seed again. You need to authenticate twice.")
         }
         OutlinedButton(onClick = { onChangeAuth(!wallet.pinOnly) }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (wallet.pinOnly) "改为允许生物识别" else "改为仅锁屏密码")
+            Text(if (wallet.pinOnly) "Allow biometrics" else "Use screen lock only")
         }
 
-        Label("删除钱包")
-        Banner(Risk.DANGER, "删除后本机上这个钱包的加密种子会被清除，只能用备份恢复。其他钱包不受影响。")
+        Label("Delete wallet")
+        Banner(Risk.DANGER, "Deleting erases the encrypted seed of this wallet from this device; only your backup can restore it. Other wallets are not affected.")
         BackupReminder(wallet)
-        Label("输入 DELETE（或“删除”）并验证身份以确认。密钥已失效或种子文件已损坏的钱包无法验证身份，输入后直接删除。")
+        Label("Type DELETE and authenticate to confirm. A wallet with an invalid key or a damaged seed file cannot be authenticated and is deleted right away.")
         OutlinedTextField(confirmText, { confirmText = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedButton(onClick = onDelete, enabled = isDeleteWord(confirmText), modifier = Modifier.fillMaxWidth()) {
-            Text("删除这个钱包")
+            Text("Delete this wallet")
         }
     }
 }
@@ -292,11 +292,11 @@ fun WalletSettingsScreen(
 @Composable
 private fun BackupReminder(wallet: Wallet) {
     InfoCard {
-        Text("删除前确认你的备份", fontWeight = FontWeight.SemiBold)
-        Label("· 助记词：全部单词，顺序正确。")
-        Label("· BIP39 密码（第 25 个词）：如果创建时设置过，恢复时必须输入完全相同的密码（区分大小写、空格和符号）。密码不对或漏填不会报错，而是得到另一个空钱包。")
-        Label("· 恢复后请核对：")
-        Mono("主指纹 ${wallet.fingerprint.toHex()}\n收款 #0 ${wallet.keys.first.address}")
-        Label("一致才说明恢复的是同一个钱包。")
+        Text("Check your backup before deleting", fontWeight = FontWeight.SemiBold)
+        Label("· Recovery words: all words, in the right order.")
+        Label("· BIP39 passphrase (the “25th word”): if one was set, restoring needs exactly the same passphrase (case, spaces and symbols matter). A wrong or missing passphrase gives no error, but a different, empty wallet.")
+        Label("· After restoring, compare:")
+        Mono("Master fingerprint ${wallet.fingerprint.toHex()}\nReceive #0 ${wallet.keys.first.address}")
+        Label("Only if they match is it the same wallet.")
     }
 }
