@@ -47,17 +47,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
 import com.google.zxing.EncodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.NotFoundException
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import com.sparrowwallet.hummingbird.UR
 import org.coldbtc.signer.ur.BtcUr
+import org.coldbtc.signer.ur.QrReader
 import org.coldbtc.signer.ur.UrSession
 import com.sparrowwallet.hummingbird.UREncoder
 import kotlinx.coroutines.delay
@@ -158,9 +153,6 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
     var camera by remember { mutableStateOf<Camera?>(null) }
     var torch by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
-    // No new part for a while: say what helps instead of waiting silently.
-    var stalled by remember { mutableStateOf(false) }
-    LaunchedEffect(progress) { stalled = false; delay(STALL_MS); stalled = true }
     // Touched only on the analysis thread: decoding hostile frames must never block the UI.
     val session = remember { UrSession(SCAN_TYPES, MAX_REQUEST_BYTES) }
     val executor = remember { Executors.newSingleThreadExecutor() }
@@ -185,9 +177,7 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
                     val provider = providerFuture.get()
                     cameraProvider = provider
                     val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
-                    val reader = MultiFormatReader().apply {
-                        setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
-                    }
+                    val reader = QrReader()
                     // The default 640x480 analysis frames are too coarse for dense animated QRs; 720p decodes them reliably.
                     val resolution = ResolutionSelector.Builder()
                         .setResolutionStrategy(ResolutionStrategy(android.util.Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
@@ -206,15 +196,13 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
                                 buf.position(row * plane.rowStride)
                                 buf.get(y, row * w, w)
                             }
-                            val text = try {
-                                reader.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(y, w, h, 0, 0, w, h, false)))).text
-                            } catch (_: NotFoundException) { null } finally { reader.reset() }
+                            val text = reader.read(y, w, h)
                             if (text != null) {
                                 val step = if (!text.lowercase().startsWith("ur:")) null else session.receive(text)
                                 ContextCompat.getMainExecutor(ctx).execute {
                                     if (done) return@execute
                                     when (step) {
-                                        null -> hint = if (text.startsWith("B$")) "This is the BBQr format. Switch BlueWallet's transaction QR code back to UR" else "This is not a signing request. Point the camera at the animated QR code in BlueWallet"
+                                        null -> hint = if (text.startsWith("B$")) "This is the BBQr format. Switch BlueWallet's transaction QR code back to UR" else "Not a BlueWallet signing QR code"
                                         is UrSession.Step.Ignored -> hint = step.reason
                                         is UrSession.Step.Progress -> { hint = null; progress = step.fraction }
                                         is UrSession.Step.Done -> { done = true; onResult(step.ur) }
@@ -238,12 +226,11 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
                 view
             },
         )
-        LinearProgressIndicator(progress = { progress.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-        Text(
-            if (progress > 0) "${(progress * 100).toInt()}% received, keep pointing at the animated QR code" else "Point the camera at the QR code shown by BlueWallet",
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        if (stalled) Text("No progress for a few seconds: change the distance, avoid reflections, and let the QR code fill most of the picture. If that does not help, go back in BlueWallet and show the QR code again.", color = WarnColor, modifier = Modifier.padding(top = 4.dp))
+        // Only a request split over several QR codes has progress to show.
+        if (progress > 0) {
+            LinearProgressIndicator(progress = { progress.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+            Text("${(progress * 100).toInt()}%", modifier = Modifier.padding(top = 4.dp))
+        }
         hint?.let { Text(it, color = WarnColor, modifier = Modifier.padding(top = 4.dp)) }
         if (camera?.cameraInfo?.hasFlashUnit() == true) {
             OutlinedButton(onClick = { torch = !torch; camera?.cameraControl?.enableTorch(torch) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
@@ -252,8 +239,6 @@ fun UrScanner(onResult: (UR) -> Unit, onError: (String) -> Unit) {
         }
     }
 }
-
-private const val STALL_MS = 8_000L
 
 /** UR types the scanner accepts; anything else is ignored before decoding. */
 val SCAN_TYPES = setOf(BtcUr.TYPE_PSBT)
