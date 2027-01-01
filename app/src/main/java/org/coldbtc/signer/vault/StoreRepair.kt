@@ -1,0 +1,136 @@
+package org.coldbtc.signer.vault
+
+import android.content.SharedPreferences
+
+/**
+ * Android applies an edit to the in-memory preferences before writing them to disk, so a failed commit() still
+ * leaves the new values visible to this process. Snapshot first; on failure put the old values back in memory
+ * (best effort on disk) and report the failure, so the process never acts on a change that is not on disk.
+ */
+internal fun SharedPreferences.commitOrRestore(block: SharedPreferences.Editor.() -> Unit) {
+    val before = HashMap(all)
+    if (edit().also(block).commit()) return
+    val undo = edit()
+    all.keys.filter { it !in before }.forEach { undo.remove(it) }
+    before.forEach { (k, v) -> undo.putValue(k, v) }
+    undo.commit()
+    throw StorageException("数据未能写入本机存储（存储空间不足或出错），操作没有完成")
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun SharedPreferences.Editor.putValue(key: String, v: Any?) {
+    when (v) {
+        is String -> putString(key, v)
+        is Boolean -> putBoolean(key, v)
+        is Int -> putInt(key, v)
+        is Long -> putLong(key, v)
+        is Float -> putFloat(key, v)
+        is Set<*> -> putStringSet(key, v as Set<String>)
+        null -> remove(key)
+    }
+}
+
+/**
+ * Wallets being created or deleted, kept in their own preferences file. An entry names the operation, the wallet
+ * and the generation of the index it was started against. A seed or key is only ever wiped automatically when such
+ * an entry proves that this very index (same generation) committed the delete or never committed the create:
+ * an index that is missing, unreadable or was rebuilt since (new generation) never causes a wipe.
+ */
+object Journal {
+    private const val KEY = "pending"
+    /** Key of the index generation in the wallet preferences: random, written once with the first index entry. */
+    const val GENERATION = "generation"
+
+    enum class Op { CREATE, DELETE }
+
+    data class Entry(val op: Op, val id: String, val generation: String) {
+        fun encode() = "${op.name}:$id:$generation"
+        companion object {
+            fun decode(s: String): Entry? = s.split(":").takeIf { it.size == 3 }?.let { (o, i, g) ->
+                runCatching { Entry(Op.valueOf(o), i, g) }.getOrNull()
+            }
+        }
+    }
+
+    fun entries(journal: SharedPreferences): Set<Entry> =
+        journal.getStringSet(KEY, emptySet())!!.mapNotNull(Entry::decode).toSet()
+
+    private fun raw(journal: SharedPreferences) = journal.getStringSet(KEY, emptySet())!!.toSet()
+
+    /**
+     * The index generation, created (and committed) if the index has none yet, together with an empty index when
+     * there is none: an initialised index without wallets ("ids" present, empty) is then distinguishable from a lost
+     * one, so even the very first create can be rolled back. Throws [StorageException] when it cannot be written:
+     * no operation starts then.
+     */
+    fun generation(prefs: SharedPreferences, idsKey: String): String {
+        prefs.getString(GENERATION, null)?.let { return it }
+        val g = java.util.UUID.randomUUID().toString()
+        prefs.commitOrRestore {
+            putString(GENERATION, g)
+            if (!prefs.contains(idsKey)) putString(idsKey, "")
+        }
+        return g
+    }
+
+    /** Throws [StorageException] when the entry is not on disk: the operation must not start then. */
+    fun add(journal: SharedPreferences, entry: Entry) = journal.commitOrRestore { putStringSet(KEY, raw(journal) + entry.encode()) }
+
+    /** Best effort: a stale entry can never cause a wipe (see [StoreRepair]). */
+    fun remove(journal: SharedPreferences, entry: Entry) {
+        runCatching { journal.commitOrRestore { putStringSet(KEY, raw(journal) - entry.encode()) } }
+    }
+}
+
+/** What start-up repair needs from the device, so the repair itself can be tested without one. */
+interface RepairStorage {
+    val prefs: SharedPreferences
+    val journal: SharedPreferences
+    /** File names in the seed directory, or null when it cannot be read (then nothing is changed). */
+    fun seedFiles(): List<String>?
+    fun wipe(id: String)
+    fun wipeTemp(name: String)
+}
+
+/**
+ * Start-up repair. A create journals CREATE, writes the seed, then adds the id to the index; a delete journals
+ * DELETE, removes the id from the index, then wipes. Against an index of the entry's generation:
+ * - id absent: the create never committed / the delete did: wipe the seed and key;
+ * - id present: the create committed / the delete never did: keep it, drop the entry.
+ * Any other case (no index, unreadable index, a rebuilt index of another generation, settings of the id still
+ * present) keeps the seed: nothing is destroyed on the strength of something not being found. Records whose seed
+ * is missing are not touched either (the list skips them).
+ */
+object StoreRepair {
+    val SEED_FILE = Regex("seed-([0-9a-f]{8})\\.enc(\\.tmp)?")
+
+    /** Ids of complete seed files in [files] that are neither in the index nor part of an open journal entry. */
+    fun unrecorded(files: List<String>, ids: List<String>, journalled: List<String>): List<String> =
+        files.filter { !it.endsWith(".tmp") }.mapNotNull { SEED_FILE.matchEntire(it)?.groupValues?.get(1) }
+            .filter { it !in ids && it !in journalled }.sorted()
+
+    /** Runs the repair; no failure escapes, so the wallet list always opens. Returns true when anything was wiped. */
+    fun run(s: RepairStorage, idsKey: String): Boolean = runCatching {
+        val files = s.seedFiles() ?: return false
+        // A leftover .tmp is an interrupted save: the complete file (if any) is still in place.
+        files.filter { it.endsWith(".tmp") && SEED_FILE.matches(it) }.forEach { runCatching { s.wipeTemp(it) } }
+        val entries = Journal.entries(s.journal)
+        if (entries.isEmpty()) return false
+        val generation = s.prefs.getString(Journal.GENERATION, null)
+        // No index (or no generation): an unreadable or damaged settings file looks exactly like this. Wipe nothing.
+        if (generation == null || !s.prefs.contains(idsKey)) return false
+        val ids = s.prefs.getString(idsKey, "")!!.split(",").filter { it.isNotEmpty() }.toSet()
+        val keys = s.prefs.all.keys
+        var wiped = false
+        for (e in entries) {
+            when {
+                // Started against another index: whether it committed cannot be known. Keep the seed.
+                e.generation != generation -> Journal.remove(s.journal, e)
+                e.id in ids -> Journal.remove(s.journal, e)
+                keys.any { it.startsWith("${e.id}.") } -> {}  // inconsistent: leave it for a later start
+                else -> runCatching { s.wipe(e.id); wiped = true; Journal.remove(s.journal, e) }
+            }
+        }
+        wiped
+    }.getOrDefault(false)
+}

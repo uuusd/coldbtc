@@ -1,0 +1,9 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- A coin split by a horizontal gap: bitcoin, kept air-gapped. -->
+    <path android:fillColor="#FFFFA94D" android:pathData="M30,51.5A24,24 0 0 1 78,51.5Z" />
+    <path android:fillColor="#FFE07B1A" android:pathData="M30,56.5A24,24 0 0 0 78,56.5Z" />
+    <path android:fillColor="#FF101418" android:pathData="M46,38H56A6.5,6.5 0 0 1 60.5,49.2L60,51.5H46Z M51,42.5V47H55.5A2.2,2.2 0 0 0 55.5,42.5Z" android:fillType="evenOdd" />
+    <path android:fillColor="#FF101418" android:pathData="M46,56.5H61A7,7 0 0 1 57,70H46Z M51,60V65.5H56.5A2.7,2.7 0 0 0 56.5,60Z" android:fillType="evenOdd" />
+</vector>
