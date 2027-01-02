@@ -137,7 +137,7 @@ object SignLogic {
         // With a single input a false amount only makes the signature invalid.
         val unproven = psbt.inputs.count { !it.proven }
         if (unproven > 0 && psbt.inputs.size > 1) warnings +=
-            if (historyLost) Risk.WARN to "The amounts of $unproven input(s) are only claims of the online phone, and this device's record of amounts was damaged or lost, so it may miss a false claim. Before signing, check the amount of every input in a block explorer you trust."
+            if (historyLost) Risk.DANGER to "The amounts of $unproven input(s) are only claims of the online phone, and this device's record of amounts was damaged or lost, so it may miss a false claim. Before signing, check the amount of every input in a block explorer you trust."
             else Risk.INFO to "The amounts of $unproven input(s) are only claims of the online phone; this device cannot prove them. The fee below is based on these amounts and on this device's signing record."
         val worstFee = worstFee(psbt, signedAmount)
 

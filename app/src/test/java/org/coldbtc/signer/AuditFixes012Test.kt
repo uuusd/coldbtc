@@ -50,10 +50,13 @@ class AuditFixes012Test {
         assertTrue(review(psbt(listOf(In(r0, 100_000)), listOf(Out(99_000, STRANGER)))).summary.warnings.isEmpty())
     }
 
-    @Test fun lostAmountRecordIsAWarning() {
+    @Test fun lostAmountRecordNeedsAnAcknowledgement() {
         val p = org.coldbtc.signer.vault.SignLogic.parse(two)
         val s = org.coldbtc.signer.vault.SignLogic.review(p, WALLET, listOf(WALLET), emptyMap(), historyLost = true) { null }.summary
-        assertEquals(Risk.WARN, s.worstRisk); assertTrue(s.warnings.single().second.contains("damaged or lost"))
+        assertEquals(Risk.DANGER, s.worstRisk); assertTrue(s.needsAcknowledgement); assertTrue(s.warnings.single().second.contains("damaged or lost"))
+        // A single input needs no record: a false amount only makes the signature invalid.
+        val one = org.coldbtc.signer.vault.SignLogic.parse(psbt(listOf(In(r0, 100_000)), listOf(Out(99_000, STRANGER))))
+        assertFalse(org.coldbtc.signer.vault.SignLogic.review(one, WALLET, listOf(WALLET), emptyMap(), historyLost = true) { null }.summary.needsAcknowledgement)
     }
 
     @Test fun lossOfTheAmountRecordIsNoticed() {

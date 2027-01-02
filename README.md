@@ -49,7 +49,7 @@ Do not install an APK with a different fingerprint.
 
 BlueWallet's SegWit PSBTs do not contain the previous transactions, so input amounts are only claims of the online phone. With one input a false amount makes the signature invalid. With several inputs, a compromised online phone could ask twice, lie about a different input each time, and combine the valid signatures into a transaction with a fee you never saw.
 
-The app therefore remembers the highest amount it has signed for each coin before it shows a signature. If the claims for a coin differ, the review turns red and shows the worst-case fee. If the request contains the full previous transaction, its id and the amount are checked. This record exists only on this device: it is not carried over when you clear the app data, reinstall, or use the same words on another device.
+The app therefore remembers the highest amount it has signed for each coin before it shows a signature. If the claims for a coin differ, the review turns red and shows the worst-case fee. If the request contains the full previous transaction, its id and the amount are checked. This record exists only on this device: it is not carried over when you clear the app data, reinstall, or use the same words on another device. If the app notices that the record was lost, a payment with several unproven inputs is red and needs an explicit acknowledgement.
 
 ## Security design
 
